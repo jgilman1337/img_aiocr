@@ -1,0 +1,5 @@
+#endpoint: "http://localhost:11434/v1"
+api_key: "put-your-api-key-here"
+model: "gpt-4o-mini"
+timeout: 60
+imagemagick_path: "magick"

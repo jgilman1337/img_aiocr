@@ -1,0 +1,4 @@
+config.yaml
+test_images/
+test_output/
+*.txt
