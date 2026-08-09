@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"log"
 	"os"
@@ -9,6 +10,7 @@ import (
 	"time"
 
 	"github.com/jgilman1337/img_aiocr"
+	"github.com/jessevdk/go-flags"
 	"github.com/openai/openai-go/v3"
 )
 
@@ -16,6 +18,13 @@ func main() {
 	//Parse the arguments
 	args, err := img_aiocr.ParseArgs()
 	if err != nil {
+		// `go-flags` prints help text automatically for `--help`, then returns
+		// a sentinel error of type `flags.ErrHelp`. Avoid printing the returned
+		// error again (which causes help to appear twice).
+		var flagsErr *flags.Error
+		if errors.As(err, &flagsErr) && flagsErr.Type == flags.ErrHelp {
+			os.Exit(0)
+		}
 		log.Fatalf("Failed to parse arguments: %v", err)
 	}
 
