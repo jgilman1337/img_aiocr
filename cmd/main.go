@@ -6,7 +6,10 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"os/signal"
 	"sync"
+	"sync/atomic"
+	"syscall"
 	"time"
 
 	"github.com/jgilman1337/img_aiocr"
@@ -52,6 +55,33 @@ func main() {
 	//Create a new stats object to track the statistics
 	stats := img_aiocr.NewCLIStats()
 
+	// Track how many images have been enqueued for workers so SIGINT can report remaining work.
+	var dispatchedCount int64
+
+	// On Ctrl+C, print progress + remaining images using the formula:
+	// len(imagePaths) - i - stats.Total
+	// where i == dispatchedCount.
+	sigCh := make(chan os.Signal, 1)
+	signal.Notify(sigCh, os.Interrupt, syscall.SIGINT)
+	go func() {
+		<-sigCh
+		success, failure, skipped, _ := stats.Snapshot()
+		totalProcessed := success + failure + skipped
+		i := atomic.LoadInt64(&dispatchedCount)
+		remainingRequested := int64(len(imagePaths)) - i - int64(totalProcessed)
+		if remainingRequested < 0 {
+			remainingRequested = 0
+		}
+		remainingNotCompleted := int64(len(imagePaths)) - int64(totalProcessed)
+		if remainingNotCompleted < 0 {
+			remainingNotCompleted = 0
+		}
+
+		fmt.Printf("\nSIGINT received. OCR so far: %d succeeded, %d failed, %d skipped (total %d). Images remaining to process (len-i-total): %d (not completed yet: %d)\n",
+			success, failure, skipped, totalProcessed, remainingRequested, remainingNotCompleted)
+		os.Exit(130)
+	}()
+
 	//Create a wait group and jobs channel to wait for all the threads to finish
 	jobs := make(chan string)
 	var wg sync.WaitGroup
@@ -81,6 +111,8 @@ func main() {
 	//Send the jobs to the worker pool
 	for _, imagePath := range imagePaths {
 		jobs <- imagePath
+		// "i" for the SIGINT formula is the count of enqueued images so far.
+		atomic.AddInt64(&dispatchedCount, 1)
 	}
 	close(jobs)
 

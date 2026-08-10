@@ -47,17 +47,31 @@ func (s *CLIStats) AddSkipped() {
 	s.SkippedCount++
 }
 
+// Snapshot returns a consistent view of the stats.
+func (s *CLIStats) Snapshot() (success, failure, skipped int, failedImages []string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	// Copy the slice so callers can iterate without holding the mutex.
+	failedImages = append([]string(nil), s.FailedImages...)
+	return s.SuccessCount, s.FailureCount, s.SkippedCount, failedImages
+}
+
 // Total returns the total number of images processed.
 func (s *CLIStats) Total() int {
-	return s.SuccessCount + s.FailureCount + s.SkippedCount
+	success, failure, skipped, _ := s.Snapshot()
+	return success + failure + skipped
 }
 
 // PrettyPrint prints the statistics to the console.
 func (s *CLIStats) PrettyPrint() {
-	fmt.Printf("OCR complete: %d succeeded, %d failed, %d skipped (total %d)\n", s.SuccessCount, s.FailureCount, s.SkippedCount, s.Total())
-	if s.FailureCount > 0 {
+	success, failure, skipped, failedImages := s.Snapshot()
+	total := success + failure + skipped
+
+	fmt.Printf("OCR complete: %d succeeded, %d failed, %d skipped (total %d)\n", success, failure, skipped, total)
+	if failure > 0 {
 		fmt.Println("Failed images:")
-		for _, p := range s.FailedImages {
+		for _, p := range failedImages {
 			fmt.Printf("- %s\n", p)
 		}
 	}
